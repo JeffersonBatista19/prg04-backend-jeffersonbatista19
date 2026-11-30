@@ -1,0 +1,97 @@
+{
+  "info": {
+    "name": "PRG04 - Usuarios (Aula 19)",
+    "description": "Validação dos endpoints GET, POST, PUT e DELETE do UsuarioController. Rode a aplicação (Prg04BackendApplication) e execute as requisições em ordem.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" }
+  ],
+  "item": [
+    {
+      "name": "Entrega 1 - GET",
+      "item": [
+        {
+          "name": "GET findall (200)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/usuarios/findall" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "GET findbyid/1 (200)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/usuarios/findbyid/1" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "GET findbyid/99 (404)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/usuarios/findbyid/99" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "POST",
+      "item": [
+        {
+          "name": "POST save (201)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/usuarios/save",
+            "body": { "mode": "raw", "raw": "{\n  \"nome\": \"João Silva\",\n  \"email\": \"joao.silva@email.com\",\n  \"senha\": \"senha123\",\n  \"status\": \"Ativo\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 201 Created', () => pm.response.to.have.status(201));"] } }]
+        },
+        {
+          "name": "POST save e-mail repetido (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/usuarios/save",
+            "body": { "mode": "raw", "raw": "{\n  \"nome\": \"Outra Ana\",\n  \"email\": \"ana.souza@email.com\",\n  \"senha\": \"senha123\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "Entrega 2 - PUT",
+      "item": [
+        {
+          "name": "PUT update (204)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/usuarios/update",
+            "body": { "mode": "raw", "raw": "{\n  \"id\": 2,\n  \"nome\": \"Bruno Lima Atualizado\",\n  \"email\": \"bruno.novo@email.com\",\n  \"status\": \"Inativo\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"] } }]
+        },
+        {
+          "name": "PUT update id inexistente (404)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/usuarios/update",
+            "body": { "mode": "raw", "raw": "{\n  \"id\": 99,\n  \"nome\": \"Ninguém\",\n  \"email\": \"ninguem@email.com\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "Entrega 3 - DELETE",
+      "item": [
+        {
+          "name": "DELETE delete/3 (204)",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/usuarios/delete/3" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"] } }]
+        },
+        {
+          "name": "DELETE delete/99 (404)",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/usuarios/delete/99" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));"] } }]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+# Arquivos gerados pelo Maven (compilação, .jar, relatórios de teste)
+target/
+
+# Configurações locais do IntelliJ IDEA
+.idea/
+*.iml
+out/
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

@@ -1,0 +1,155 @@
+package br.edu.ifba.prg04.backend.usuario.controller;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Testes de validação dos endpoints do UsuarioController.
+ *
+ * Cada teste faz uma requisição HTTP "de mentira" (MockMvc) contra a API real
+ * e confere se o código de resposta (200, 201, 204, 400, 404) está correto.
+ *
+ * O banco H2 começa com os 5 usuários do data.sql (ids 1 a 5).
+ * @DirtiesContext recria a aplicação (e o banco) antes de cada teste,
+ * para um teste não interferir no outro.
+ *
+ * Para rodar: botão direito nesta classe → Run 'UsuarioControllerTest'
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
+class UsuarioControllerTest {
+
+    // Aula 19: testes que fiz para validar cada endpoint com o código de resposta certo.
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    // ------------------------------------------------------------ GET
+
+    @Test
+    @DisplayName("GET /usuarios/findall → 200 OK com os 5 usuários iniciais")
+    void findAllRetorna200() throws Exception {
+        mockMvc.perform(get("/usuarios/findall"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$", hasSize(5)))
+                .andExpect(jsonPath("$[0].nome").value("Ana Souza"))
+                .andExpect(jsonPath("$[0].senha").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("GET /usuarios/findbyid/1 → 200 OK")
+    void findByIdExistenteRetorna200() throws Exception {
+        mockMvc.perform(get("/usuarios/findbyid/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.email").value("ana.souza@email.com"));
+    }
+
+    @Test
+    @DisplayName("GET /usuarios/findbyid/99 → 404 Not Found")
+    void findByIdInexistenteRetorna404() throws Exception {
+        mockMvc.perform(get("/usuarios/findbyid/99"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+    }
+
+    // ----------------------------------------------------------- POST
+
+    @Test
+    @DisplayName("POST /usuarios/save → 201 Created")
+    void saveRetorna201() throws Exception {
+        String json = """
+                { "nome": "João Silva", "email": "joao@email.com", "senha": "123456" }
+                """;
+        mockMvc.perform(post("/usuarios/save").contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(6))
+                .andExpect(jsonPath("$.status").value("Ativo"));
+    }
+
+    @Test
+    @DisplayName("POST /usuarios/save com e-mail repetido → 400 Bad Request")
+    void saveEmailRepetidoRetorna400() throws Exception {
+        String json = """
+                { "nome": "Outra Ana", "email": "ana.souza@email.com", "senha": "123456" }
+                """;
+        mockMvc.perform(post("/usuarios/save").contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isBadRequest());
+    }
+
+    // ------------------------------------------------------------ PUT
+
+    @Test
+    @DisplayName("PUT /usuarios/update → 204 No Content e o registro muda de fato")
+    void updateRetorna204() throws Exception {
+        String json = """
+                { "id": 2, "nome": "Bruno Lima Atualizado", "email": "bruno.novo@email.com", "status": "Inativo" }
+                """;
+        mockMvc.perform(put("/usuarios/update").contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        mockMvc.perform(get("/usuarios/findbyid/2"))
+                .andExpect(jsonPath("$.nome").value("Bruno Lima Atualizado"))
+                .andExpect(jsonPath("$.email").value("bruno.novo@email.com"))
+                .andExpect(jsonPath("$.status").value("Inativo"));
+    }
+
+    @Test
+    @DisplayName("PUT /usuarios/update com id inexistente → 404 Not Found")
+    void updateInexistenteRetorna404() throws Exception {
+        String json = """
+                { "id": 99, "nome": "Ninguém", "email": "ninguem@email.com" }
+                """;
+        mockMvc.perform(put("/usuarios/update").contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("PUT /usuarios/update sem id → 400 Bad Request")
+    void updateSemIdRetorna400() throws Exception {
+        String json = """
+                { "nome": "Sem Id", "email": "semid@email.com" }
+                """;
+        mockMvc.perform(put("/usuarios/update").contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isBadRequest());
+    }
+
+    // --------------------------------------------------------- DELETE
+
+    @Test
+    @DisplayName("DELETE /usuarios/delete/3 → 204 No Content e o usuário some")
+    void deleteRetorna204() throws Exception {
+        mockMvc.perform(delete("/usuarios/delete/3"))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/usuarios/findbyid/3"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/usuarios/findall"))
+                .andExpect(jsonPath("$", hasSize(4)));
+    }
+
+    @Test
+    @DisplayName("DELETE /usuarios/delete/99 → 404 Not Found")
+    void deleteInexistenteRetorna404() throws Exception {
+        mockMvc.perform(delete("/usuarios/delete/99"))
+                .andExpect(status().isNotFound());
+    }
+}
