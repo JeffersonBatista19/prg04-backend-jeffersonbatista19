@@ -36,6 +36,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class UsuarioControllerTest {
 
     // Aula 19: testes que fiz para validar cada endpoint com o código de resposta certo.
+    // Aula 20: atualizei para conferir que as respostas são DTOs (sem id e sem senha)
+    // e que os erros vêm no formato padrão do ApiExceptionHandler.
 
     @Autowired
     private MockMvc mockMvc;
@@ -50,6 +52,8 @@ class UsuarioControllerTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$", hasSize(5)))
                 .andExpect(jsonPath("$[0].nome").value("Ana Souza"))
+                // Aula 20: o UsuarioGetResponseDto não tem id nem senha
+                .andExpect(jsonPath("$[0].id").doesNotExist())
                 .andExpect(jsonPath("$[0].senha").doesNotExist());
     }
 
@@ -58,16 +62,22 @@ class UsuarioControllerTest {
     void findByIdExistenteRetorna200() throws Exception {
         mockMvc.perform(get("/usuarios/findbyid/1"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(1))
-                .andExpect(jsonPath("$.email").value("ana.souza@email.com"));
+                .andExpect(jsonPath("$.nome").value("Ana Souza"))
+                .andExpect(jsonPath("$.email").value("ana.souza@email.com"))
+                .andExpect(jsonPath("$.id").doesNotExist())
+                .andExpect(jsonPath("$.senha").doesNotExist());
     }
 
     @Test
     @DisplayName("GET /usuarios/findbyid/99 → 404 Not Found")
     void findByIdInexistenteRetorna404() throws Exception {
+        // Aula 20: o erro vem no formato padrão do ErrorResponse
         mockMvc.perform(get("/usuarios/findbyid/99"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.status").value(404));
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.erro").value("Not Found"))
+                .andExpect(jsonPath("$.mensagem").value("Usuário com id=99 não encontrado."))
+                .andExpect(jsonPath("$.stacktrace").doesNotExist());
     }
 
     // ----------------------------------------------------------- POST
@@ -80,8 +90,34 @@ class UsuarioControllerTest {
                 """;
         mockMvc.perform(post("/usuarios/save").contentType(MediaType.APPLICATION_JSON).content(json))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(6))
-                .andExpect(jsonPath("$.status").value("Ativo"));
+                .andExpect(jsonPath("$.nome").value("João Silva"))
+                .andExpect(jsonPath("$.status").value("Ativo"))
+                // Aula 20: a resposta é um UsuarioGetResponseDto (sem id e sem senha)
+                .andExpect(jsonPath("$.id").doesNotExist())
+                .andExpect(jsonPath("$.senha").doesNotExist());
+
+        mockMvc.perform(get("/usuarios/findall"))
+                .andExpect(jsonPath("$", hasSize(6)));
+    }
+
+    @Test
+    @DisplayName("POST /usuarios/save sem senha → 400 Bad Request (BusinessException)")
+    void saveSemSenhaRetorna400() throws Exception {
+        String json = """
+                { "nome": "Sem Senha", "email": "semsenha@email.com" }
+                """;
+        mockMvc.perform(post("/usuarios/save").contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.mensagem").value("O campo 'senha' é obrigatório."));
+    }
+
+    @Test
+    @DisplayName("POST /usuarios/save com JSON quebrado → 400 Bad Request")
+    void saveJsonInvalidoRetorna400() throws Exception {
+        mockMvc.perform(post("/usuarios/save").contentType(MediaType.APPLICATION_JSON).content("{ nome: "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value("JSON inválido no corpo da requisição."));
     }
 
     @Test

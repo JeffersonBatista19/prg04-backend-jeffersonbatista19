@@ -19,7 +19,7 @@ import java.util.List;
  * Quando algo dá errado, o Service lança uma exceção:
  *   - ResourceNotFoundException → o usuário não existe   → vira HTTP 404
  *   - BusinessException          → dados inválidos       → vira HTTP 400
- * Quem converte a exceção em resposta HTTP é o GlobalExceptionHandler.
+ * Quem converte a exceção em resposta HTTP é o ApiExceptionHandler.
  *
  * @author Jefferson Batista
  */

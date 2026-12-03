@@ -1,5 +1,9 @@
 package br.edu.ifba.prg04.backend.usuario.controller;
 
+import br.edu.ifba.prg04.backend.infrastructure.mapper.ObjectMapperUtil;
+import br.edu.ifba.prg04.backend.usuario.dto.UsuarioGetResponseDto;
+import br.edu.ifba.prg04.backend.usuario.dto.UsuarioPostRequestDto;
+import br.edu.ifba.prg04.backend.usuario.dto.UsuarioPutRequestDto;
 import br.edu.ifba.prg04.backend.usuario.entity.Usuario;
 import br.edu.ifba.prg04.backend.usuario.service.UsuarioIService;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +30,12 @@ import org.springframework.web.bind.annotation.RestController;
  *   PUT    /usuarios/update           → atualiza (id no corpo)  → 204 No Content | 400 | 404
  *   DELETE /usuarios/delete/{id}      → remove                  → 204 No Content | 404 Not Found
  *
- * Os erros (400/404) são tratados no GlobalExceptionHandler, por isso
+ * Aula 20: o controller não recebe nem devolve mais a entidade Usuario.
+ *   Entrada → DTOs de requisição (UsuarioPostRequestDto / UsuarioPutRequestDto)
+ *   Saída   → DTO de resposta (UsuarioGetResponseDto), sem id e sem senha
+ * A conversão DTO <-> Usuario é feita pelo ObjectMapperUtil.
+ *
+ * Os erros (400/404) são tratados no ApiExceptionHandler, por isso
  * os métodos abaixo não precisam de try/catch.
  *
  * @author Jefferson Batista
@@ -42,22 +51,29 @@ public class UsuarioController {
     // Também tirei o @CrossOrigin daqui, porque o CorsConfig já libera o acesso.
     private final UsuarioIService usuarioService;
 
+    // Aula 20: variável do tipo ObjectMapperUtil, usada para converter Entidade <-> DTO.
+    private final ObjectMapperUtil objectMapperUtil;
+
     // =================================================================
-    // ENTREGA 1 — @GetMapping: Listagem e Busca por ID
+    // GET — Listagem e Busca por ID
     // =================================================================
     // Aula 19: os GETs eu já tinha feito na Aula 18. Aqui tirei o try/catch
-    // (agora o GlobalExceptionHandler devolve o 404) e deixei o @PathVariable("id") explícito.
+    // (agora o handler de exceções devolve o 404) e deixei o @PathVariable("id") explícito.
+    // Aula 20: agora devolvem UsuarioGetResponseDto em vez da entidade.
 
     /**
      * @author Jefferson Batista
      * @apiNote Endpoint criado desde a versão V1.0.1
      * Lista todos os usuários cadastrados na base de dados.
-     * @return uma entidade de resposta genérica (200 OK + lista em JSON).
+     * @return 200 OK + lista de UsuarioGetResponseDto.
      */
     @GetMapping(path = "/findall", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> findAll() {
+        // Aula 20: mapAll converte a List<Usuario> em List<UsuarioGetResponseDto>
         return ResponseEntity.status(HttpStatus.OK)
-                .body(usuarioService.findAll());
+                .body(objectMapperUtil.mapAll(
+                        this.usuarioService.findAll(),
+                        UsuarioGetResponseDto.class));
     }
 
     /**
@@ -65,35 +81,41 @@ public class UsuarioController {
      * @apiNote Endpoint criado desde a versão V1.0.1
      * Busca um usuário pelo id informado na URL.
      * {id} é uma variável de caminho, capturada pelo @PathVariable.
-     * @return 200 OK + usuário em JSON, ou 404 Not Found se o id não existir.
+     * @return 200 OK + UsuarioGetResponseDto, ou 404 Not Found se o id não existir.
      */
     @GetMapping(path = "/findbyid/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> findById(@PathVariable("id") Long id) {
         return ResponseEntity.status(HttpStatus.OK)
-                .body(usuarioService.findById(id));
+                .body(objectMapperUtil.map(
+                        usuarioService.findById(id),
+                        UsuarioGetResponseDto.class));
     }
 
     // =================================================================
-    // POST (já iniciado em aula) — cadastro
+    // POST — Cadastro
     // =================================================================
 
     /**
      * @author Jefferson Batista
      * @apiNote Endpoint criado desde a versão V1.0.1
      * Salva um usuário na base de dados.
-     * @RequestBody → o JSON do corpo é convertido (Jackson) em um objeto Usuario.
-     * @return 201 Created + usuário salvo, ou 400 Bad Request se os dados forem inválidos.
+     * @RequestBody → o JSON do corpo é convertido (Jackson) em UsuarioPostRequestDto.
+     * @return 201 Created + UsuarioGetResponseDto, ou 400 Bad Request se os dados forem inválidos.
      */
     @PostMapping(path = "/save",
             consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<?> save(@RequestBody Usuario usuario) {
+    public ResponseEntity<?> save(@RequestBody UsuarioPostRequestDto usuarioPostRequestDto) {
+        // Aula 20: igual ao slide → DTO vira Usuario, o service salva,
+        // e o Usuario salvo vira UsuarioGetResponseDto (assim id e senha não voltam na resposta).
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(usuarioService.save(usuario));
+                .body(objectMapperUtil.map(usuarioService.save(
+                        objectMapperUtil.map(usuarioPostRequestDto, Usuario.class)),
+                        UsuarioGetResponseDto.class));
     }
 
     // =================================================================
-    // ENTREGA 2 — @PutMapping: Atualização de Registro
+    // PUT — Atualização de Registro
     // =================================================================
     // Aula 19: mudei de "/update/{id}" para "/update" com o id dentro do JSON, igual ao slide.
     // E agora retorna 204 (NO_CONTENT): deu certo, mas não manda nada no corpo.
@@ -107,13 +129,14 @@ public class UsuarioController {
     @PutMapping(path = "/update",
             consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Void> update(@RequestBody Usuario usuario) {
-        usuarioService.update(usuario);
+    public ResponseEntity<Void> update(@RequestBody UsuarioPutRequestDto usuarioPutRequestDto) {
+        // Aula 20: recebe o UsuarioPutRequestDto e converte para Usuario antes de mandar ao service.
+        usuarioService.update(objectMapperUtil.map(usuarioPutRequestDto, Usuario.class));
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);
     }
 
     // =================================================================
-    // ENTREGA 3 — @DeleteMapping: Remoção de Registro
+    // DELETE — Remoção de Registro
     // =================================================================
     // Aula 19: o {id} da URL é a variável de caminho, capturada pelo @PathVariable.
     // Sucesso devolve 204; se o id não existir, o handler devolve 404.

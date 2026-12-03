@@ -52,6 +52,13 @@
             <optional>true</optional>
         </dependency>
 
+        <!-- Aula 20: Model Mapper — converte Entidade <-> DTO automaticamente -->
+        <dependency>
+            <groupId>org.modelmapper</groupId>
+            <artifactId>modelmapper</artifactId>
+            <version>3.0.0</version>
+        </dependency>
+
         <!-- Testes -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -1,0 +1,156 @@
+package br.edu.ifba.prg04.backend.infrastructure.exception;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+import java.io.PrintWriter;
+import java.io.StringWriter;
+
+/**
+ * @author Jefferson Batista
+ * Desde v1.0.1
+ * Tratamento global de exceções: retorna respostas JSON de erro para a
+ * requisição HTTP quando uma exceção é disparada.
+ *
+ * @RestControllerAdvice → funciona como uma "barreira": intercepta as exceções
+ *   lançadas pelos controllers antes de chegarem ao usuário final, e monta
+ *   a resposta de erro padronizada (ErrorResponse).
+ *   (é o mesmo que @ControllerAdvice + @ResponseBody)
+ *
+ * extends ResponseEntityExceptionHandler → já trata os erros "padrão" do Spring
+ *   (ex.: JSON mal formado), e aqui personalizamos alguns deles.
+ *
+ * Aula 20: na Aula 19 eu tinha um GlobalExceptionHandler simples.
+ *   Renomeei para ApiExceptionHandler e deixei no formato do slide:
+ *   @ExceptionHandler + @ResponseStatus + método construirMensagemDeErro.
+ */
+@RestControllerAdvice
+public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+
+    /**
+     * Valor que determina se a 'stackTrace' deve ser mostrada no cliente.
+     * Vem do application.properties (server.error.include-exception).
+     * Deixamos false: o usuário não deve ver detalhes internos do servidor.
+     */
+    @Value(value = "${server.error.include-exception:false}")
+    private boolean printStackTrace;
+
+    /**
+     * Regra de negócio violada (campo vazio, e-mail repetido...) → 400 BAD REQUEST.
+     */
+    @ExceptionHandler(BusinessException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ResponseEntity<Object> handleBusinessException(
+            final BusinessException businessException,
+            final WebRequest request) {
+
+        final String mensagemErro = businessException.getMessage();
+
+        logger.error(mensagemErro, businessException);
+
+        return construirMensagemDeErro(
+                businessException,
+                mensagemErro,
+                HttpStatus.BAD_REQUEST,
+                request);
+    }
+
+    /**
+     * Registro não encontrado → 404 NOT FOUND.
+     * Como ResourceNotFoundException é filha de BusinessException, o Spring
+     * escolhe este método (o mais específico) em vez do de cima.
+     */
+    @ExceptionHandler(ResourceNotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ResponseEntity<Object> handleResourceNotFoundException(
+            final ResourceNotFoundException resourceNotFoundException,
+            final WebRequest request) {
+
+        final String mensagemErro = resourceNotFoundException.getMessage();
+
+        logger.error(mensagemErro, resourceNotFoundException);
+
+        return construirMensagemDeErro(
+                resourceNotFoundException,
+                mensagemErro,
+                HttpStatus.NOT_FOUND,
+                request);
+    }
+
+    /**
+     * Qualquer outro erro inesperado → 500 INTERNAL SERVER ERROR,
+     * com uma mensagem genérica (sem expor detalhes do servidor).
+     */
+    @ExceptionHandler(Exception.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    public ResponseEntity<Object> handleUncaughtException(
+            final Exception exception,
+            final WebRequest request) {
+
+        final String mensagemErro = "Ocorreu um erro interno inesperado. Tente novamente mais tarde.";
+
+        logger.error(exception.getMessage(), exception);
+
+        return construirMensagemDeErro(
+                exception,
+                mensagemErro,
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                request);
+    }
+
+    /**
+     * JSON mal formado no corpo da requisição → 400 BAD REQUEST.
+     * Este erro já é tratado pelo ResponseEntityExceptionHandler; aqui só
+     * sobrescrevemos para devolver no mesmo formato (ErrorResponse) dos outros.
+     */
+    @Override
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(
+            final HttpMessageNotReadableException exception,
+            final HttpHeaders headers,
+            final HttpStatusCode status,
+            final WebRequest request) {
+
+        return construirMensagemDeErro(
+                exception,
+                "JSON inválido no corpo da requisição.",
+                HttpStatus.BAD_REQUEST,
+                request);
+    }
+
+    /**
+     * Constrói uma mensagem de erro.
+     * Método reutilizado por todos os handlers desta classe, para que
+     * todo erro da API tenha o mesmo formato.
+     */
+    private ResponseEntity<Object> construirMensagemDeErro(
+            final Exception exception,
+            final String message,
+            final HttpStatus httpStatus,
+            final WebRequest request) {
+
+        ErrorResponse errorResponse = new ErrorResponse(
+                httpStatus.value(), httpStatus.getReasonPhrase(), message);
+
+        if (this.printStackTrace) {
+            errorResponse.setStacktrace(getStackTrace(exception));
+        }
+
+        return ResponseEntity.status(httpStatus).body(errorResponse);
+    }
+
+    /** Converte a stack trace da exceção em texto. */
+    private String getStackTrace(final Exception exception) {
+        StringWriter stringWriter = new StringWriter();
+        exception.printStackTrace(new PrintWriter(stringWriter));
+        return stringWriter.toString();
+    }
+}

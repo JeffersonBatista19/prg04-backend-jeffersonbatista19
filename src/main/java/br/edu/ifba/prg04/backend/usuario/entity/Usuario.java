@@ -1,7 +1,6 @@
 package br.edu.ifba.prg04.backend.usuario.entity;
 
 import br.edu.ifba.prg04.backend.infrastructure.entity.PersistenceEntity;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -24,10 +23,8 @@ import java.io.Serializable;
  * @Data    → Lombok gera getters, setters, toString, equals e hashCode
  * @EqualsAndHashCode(callSuper = false) → igual ao projeto exemplo do professor
  *
- * Desserialização (Jackson): quando chega um JSON como
- *   { "nome": "Ana", "email": "ana@email.com" }
- * o Jackson procura atributos com o MESMO nome nesta classe e preenche o objeto.
- * Campos do JSON que não existem aqui são ignorados.
+ * Aula 20: a entidade não sai mais direto na API. O controller recebe e
+ * devolve DTOs (pacote usuario.dto), e o ObjectMapperUtil faz a conversão.
  *
  * @author Jefferson Batista
  */
@@ -51,12 +48,8 @@ public class Usuario extends PersistenceEntity implements Serializable {
     @Column(name = "email", nullable = false, unique = true)
     private String email;
 
-    /**
-     * WRITE_ONLY → a senha pode ser RECEBIDA no JSON (POST/PUT),
-     * mas nunca é DEVOLVIDA nas respostas (GET). Assim ela não vaza.
-     */
-    // Aula 19: antes a senha aparecia no GET; agora ela só entra, não sai.
-    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    // Aula 20: tirei o @JsonProperty(WRITE_ONLY) que usei na Aula 19.
+    // Agora quem esconde a senha é o UsuarioGetResponseDto, que não tem esse campo.
     @Column(name = "senha", nullable = false)
     private String senha;
 

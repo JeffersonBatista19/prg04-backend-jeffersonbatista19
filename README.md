@@ -1,24 +1,26 @@
 # PRG04 — Programação Web IV
-## Atividade Prática — Aula 19: Métodos GET, POST, PUT e DELETE
+## Atividade Prática — Aula 20: DTO, Object Mapper e Exceções
 
 **Instituição:** Instituto Federal de Educação, Ciência e Tecnologia da Bahia — IFBA Campus Irecê  
 **Disciplina:** Programação Web IV (PRG04)  
 **Aluno:** Jefferson Batista Amaral  
 **Professor:** Jonatas Bastos  
-**Data de entrega:** Novembro / 2026  
+**Data de entrega:** Dezembro / 2026  
 
 ---
 
 ## 1. Descrição da Atividade
 
-**Desafio — Mapeamento Completo dos Métodos HTTP no Controller.**
-Implementar e mapear os métodos HTTP restantes no controller do projeto — **GET**, **PUT** e **DELETE** —, complementando a estrutura já iniciada com o **POST**, e validar cada endpoint com as requisições e códigos de resposta adequados.
+**Desafio — Padrão DTO, Object Mapper e Tratamento de Exceções.**
+Refatorar o projeto para adotar o padrão DTO (Data Transfer Object) na comunicação entre as camadas da API, utilizar o ObjectMapper para conversão entre objetos e implementar um tratamento de exceções centralizado e padronizado com Spring.
 
-| Entrega | Anotação | O que faz |
-|---|---|---|
-| 1 | `@GetMapping` | Listagem de todos os usuários e busca por ID |
-| 2 | `@PutMapping` | Atualização de um registro |
-| 3 | `@DeleteMapping` | Remoção de um registro |
+| Entrega | O que foi feito |
+|---|---|
+| 1 — Padrão DTO | Pacote `usuario/dto` com `UsuarioPostRequestDto` e `UsuarioPutRequestDto` (o que a API **recebe**) e `UsuarioGetResponseDto` (o que a API **devolve**, sem `id` e sem `senha`) |
+| 2 — ObjectMapper | Classe `ObjectMapperUtil` (pacote `infrastructure/mapper`) usando a biblioteca **ModelMapper**, com os métodos `map` e `mapAll`; o controller converte DTO ⇄ entidade com ela |
+| 3 — Exceções com Spring | `BusinessException` (400), `ResourceNotFoundException` (404), `ErrorResponse` (formato padrão) e `ApiExceptionHandler` com `@RestControllerAdvice` + `@ExceptionHandler` |
+
+> **Histórico:** a Aula 19 fez o mapeamento completo dos métodos HTTP (GET, POST, PUT e DELETE) e reorganizou o projeto no padrão do professor. A Aula 20 parte dessa base.
 
 ---
 
@@ -32,14 +34,13 @@ Implementar e mapear os métodos HTTP restantes no controller do projeto — **G
 | H2 Database | — | Banco de dados em memória (desenvolvimento) |
 | Lombok | — | Redução de código boilerplate |
 | Jackson | — | Conversão JSON ⇄ objeto Java (padrão do Spring) |
+| ModelMapper | 3.0.0 | Conversão Entidade ⇄ DTO (Object-to-Object Mapper) |
 | JUnit 5 + MockMvc | — | Testes automatizados dos endpoints |
 | Postman | — | Teste manual dos endpoints |
 
 ---
 
 ## 3. Arquitetura do Projeto
-
-A estrutura segue a padronização do projeto exemplo apresentado em aula (pacotes organizados por funcionalidade):
 
 ```
 src/main/java/br/edu/ifba/prg04/backend/
@@ -49,15 +50,22 @@ src/main/java/br/edu/ifba/prg04/backend/
 │   │   └── CorsConfig.java                   ← Libera o acesso do frontend (CORS)
 │   ├── entity/
 │   │   └── PersistenceEntity.java            ← Classe base com o campo id
-│   └── exception/
-│       ├── BusinessException.java            ← Erro de regra de negócio → 400
-│       ├── ResourceNotFoundException.java    ← Registro não encontrado  → 404
-│       └── GlobalExceptionHandler.java       ← Converte exceções em respostas HTTP
+│   ├── exception/
+│   │   ├── ApiExceptionHandler.java          ← Tratamento global (@RestControllerAdvice)   [Aula 20]
+│   │   ├── BusinessException.java            ← Erro de regra de negócio → 400              [Aula 20]
+│   │   ├── ErrorResponse.java                ← Formato padrão das respostas de erro        [Aula 20]
+│   │   └── ResourceNotFoundException.java    ← Registro não encontrado  → 404
+│   └── mapper/
+│       └── ObjectMapperUtil.java             ← Conversão Entidade ⇄ DTO (ModelMapper)      [Aula 20]
 └── usuario/
     ├── controller/
-    │   └── UsuarioController.java            ← Endpoints REST (API)
+    │   └── UsuarioController.java            ← Endpoints REST (recebe e devolve DTOs)
     ├── dao/
     │   └── UsuarioIDao.java                  ← Acesso a dados (JpaRepository)
+    ├── dto/                                                                                [Aula 20]
+    │   ├── UsuarioGetResponseDto.java        ← Saída: nome, email, status
+    │   ├── UsuarioPostRequestDto.java        ← Entrada do POST: nome, email, senha, status
+    │   └── UsuarioPutRequestDto.java         ← Entrada do PUT: id, nome, email, senha, status
     ├── entity/
     │   └── Usuario.java                      ← Entidade (tabela "usuarios")
     └── service/
@@ -65,13 +73,16 @@ src/main/java/br/edu/ifba/prg04/backend/
         └── UsuarioService.java               ← Regras de negócio
 ```
 
-### Responsabilidade de cada camada
+### Fluxo de uma requisição
 
-- **Entity:** `Usuario` representa a tabela `usuarios` (`nome`, `email`, `senha`, `status`) e herda o `id` de `PersistenceEntity`.
-- **Dao:** `UsuarioIDao` estende `JpaRepository`; o Spring Data JPA gera as consultas automaticamente.
-- **Service:** `UsuarioIService` define o contrato e `UsuarioService` implementa as regras (campos obrigatórios, e-mail único, status padrão).
-- **Controller:** `UsuarioController` expõe os endpoints, recebe as requisições, delega ao Service e devolve o `ResponseEntity` com o status HTTP adequado.
-- **Exception:** `GlobalExceptionHandler` (`@RestControllerAdvice`) transforma as exceções do Service em respostas **400** ou **404** em JSON.
+```
+JSON ──► Controller ──(ObjectMapperUtil)──► Usuario ──► Service ──► Dao ──► Banco
+                                                          │
+JSON ◄── Controller ◄──(ObjectMapperUtil)── Usuario ◄─────┘
+          (UsuarioGetResponseDto: sem id e sem senha)
+
+Se o Service lançar uma exceção ──► ApiExceptionHandler ──► ErrorResponse (400 / 404 / 500)
+```
 
 ---
 
@@ -79,15 +90,13 @@ src/main/java/br/edu/ifba/prg04/backend/
 
 **URL base:** `http://localhost:8080`
 
-| Método HTTP | Endpoint | Descrição | Status de Retorno |
-|---|---|---|---|
-| GET | `/usuarios/findall` | Retorna todos os usuários cadastrados | 200 OK |
-| GET | `/usuarios/findbyid/{id}` | Retorna um usuário pelo ID | 200 OK / 404 Not Found |
-| POST | `/usuarios/save` | Cadastra um novo usuário | 201 Created / 400 Bad Request |
-| PUT | `/usuarios/update` | Atualiza um usuário (o `id` vai no corpo JSON) | 204 No Content / 400 Bad Request / 404 Not Found |
-| DELETE | `/usuarios/delete/{id}` | Remove um usuário pelo ID | 204 No Content / 404 Not Found |
-
-> A `senha` é aceita no corpo das requisições, mas **não** é devolvida nas respostas (`@JsonProperty(access = WRITE_ONLY)`).
+| Método HTTP | Endpoint | Recebe | Devolve | Status de Retorno |
+|---|---|---|---|---|
+| GET | `/usuarios/findall` | — | lista de `UsuarioGetResponseDto` | 200 OK |
+| GET | `/usuarios/findbyid/{id}` | — | `UsuarioGetResponseDto` | 200 OK / 404 Not Found |
+| POST | `/usuarios/save` | `UsuarioPostRequestDto` | `UsuarioGetResponseDto` | 201 Created / 400 Bad Request |
+| PUT | `/usuarios/update` | `UsuarioPutRequestDto` (com `id`) | sem corpo | 204 No Content / 400 / 404 |
+| DELETE | `/usuarios/delete/{id}` | — | sem corpo | 204 No Content / 404 Not Found |
 
 ---
 
@@ -96,13 +105,19 @@ src/main/java/br/edu/ifba/prg04/backend/
 A coleção pronta está em [`postman/PRG04-Usuarios.postman_collection.json`](postman/PRG04-Usuarios.postman_collection.json)
 (Postman → **Import** → selecionar o arquivo). Cada requisição já confere o status esperado na aba *Test Results*.
 
-### Entrega 1 — GET: listar todos
+### GET — listar todos
 ```
 GET http://localhost:8080/usuarios/findall
 ```
-Resposta: **200 OK** + lista JSON.
+Resposta **200 OK** (note que não aparecem `id` nem `senha`):
+```json
+[
+  { "nome": "Ana Souza", "email": "ana.souza@email.com", "status": "Ativo" },
+  { "nome": "Bruno Lima", "email": "bruno.lima@email.com", "status": "Ativo" }
+]
+```
 
-### Entrega 1 — GET: buscar por ID
+### GET — buscar por ID
 ```
 GET http://localhost:8080/usuarios/findbyid/1
 ```
@@ -120,9 +135,13 @@ Content-Type: application/json
   "status": "Ativo"
 }
 ```
-Resposta: **201 Created** + usuário salvo. E-mail repetido ou campo obrigatório vazio: **400 Bad Request**.
+Resposta **201 Created**:
+```json
+{ "nome": "João Silva", "email": "joao.silva@email.com", "status": "Ativo" }
+```
+E-mail repetido ou campo obrigatório vazio: **400 Bad Request**.
 
-### Entrega 2 — PUT: atualizar
+### PUT — atualizar
 ```
 PUT http://localhost:8080/usuarios/update
 Content-Type: application/json
@@ -137,42 +156,53 @@ Content-Type: application/json
 Resposta: **204 No Content** (sucesso, sem corpo). Sem `id`: **400**. Com `id` inexistente: **404**.
 Se a `senha` não for enviada, a senha atual é mantida.
 
-### Entrega 3 — DELETE: remover
+### DELETE — remover
 ```
 DELETE http://localhost:8080/usuarios/delete/3
 ```
 Resposta: **204 No Content**. Com id inexistente: **404 Not Found**.
 
-### Formato das respostas de erro
+### Formato padrão das respostas de erro (`ErrorResponse`)
 ```json
 {
-  "timestamp": "2026-11-29T20:00:00",
+  "timestamp": "2026-12-02T20:00:00",
   "status": 404,
   "erro": "Not Found",
   "mensagem": "Usuário com id=99 não encontrado."
 }
 ```
 
+| Situação | Exceção | Status |
+|---|---|---|
+| Campo obrigatório vazio, e-mail repetido, PUT sem id | `BusinessException` | 400 Bad Request |
+| JSON mal formado no corpo | `HttpMessageNotReadableException` (do Spring) | 400 Bad Request |
+| Usuário não encontrado | `ResourceNotFoundException` | 404 Not Found |
+| Qualquer erro inesperado | `Exception` | 500 Internal Server Error |
+
+> O campo `stacktrace` só aparece se `server.error.include-exception=true` no `application.properties` (fica `false` para não expor detalhes do servidor).
+
 ---
 
 ## 6. Validação Automatizada
 
-A classe `src/test/java/.../usuario/controller/UsuarioControllerTest.java` faz 10 requisições contra a API e confere os códigos de resposta:
+A classe `src/test/java/.../usuario/controller/UsuarioControllerTest.java` faz 12 requisições contra a API e confere os códigos de resposta e o formato dos JSONs:
 
 | Teste | Esperado |
 |---|---|
-| GET findall | 200 + 5 usuários, sem senha no JSON |
-| GET findbyid/1 | 200 |
-| GET findbyid/99 | 404 |
-| POST save | 201 |
+| GET findall | 200 + 5 usuários, sem `id` e sem `senha` |
+| GET findbyid/1 | 200, sem `id` e sem `senha` |
+| GET findbyid/99 | 404 no formato `ErrorResponse` |
+| POST save | 201, resposta sem `id` e sem `senha` |
 | POST save (e-mail repetido) | 400 |
+| POST save (sem senha) | 400 com a mensagem da `BusinessException` |
+| POST save (JSON quebrado) | 400 |
 | PUT update | 204 e os dados realmente mudam |
 | PUT update (id inexistente) | 404 |
 | PUT update (sem id) | 400 |
 | DELETE delete/3 | 204 e o usuário some |
 | DELETE delete/99 | 404 |
 
-Para rodar no IntelliJ: botão direito em `UsuarioControllerTest` → **Run**. Resultado: **10 testes, 0 falhas**.
+Para rodar no IntelliJ: botão direito em `UsuarioControllerTest` → **Run**. Resultado: **12 testes, 0 falhas**.
 
 ---
 
@@ -185,7 +215,7 @@ Para rodar no IntelliJ: botão direito em `UsuarioControllerTest` → **Run**. R
 ### Passos
 1. Clonar ou extrair o projeto
 2. Abrir o IntelliJ IDEA → **File > Open** → selecionar a pasta do projeto
-3. Aguardar o Maven baixar as dependências automaticamente
+3. Aguardar o Maven baixar as dependências (se o ModelMapper aparecer em vermelho: aba **Maven → Reload**)
 4. Executar a classe `Prg04BackendApplication`
 5. A API estará disponível em: `http://localhost:8080`
 
@@ -201,4 +231,4 @@ O banco já sobe com 5 usuários de exemplo (arquivo `data.sql`).
 
 ## 8. Considerações Finais
 
-O projeto completa o mapeamento dos métodos HTTP no `UsuarioController`, utilizando `@GetMapping`, `@PostMapping`, `@PutMapping` e `@DeleteMapping`, junto com `@PathVariable` (variável de caminho `{id}`) e `@RequestBody` (desserialização do JSON via Jackson). Cada endpoint devolve o código HTTP adequado — **200**, **201**, **204**, **400** e **404** — e foi validado tanto por testes automatizados quanto pela coleção do Postman.
+Com a Aula 20, a API deixou de expor a entidade `Usuario` diretamente: as requisições chegam em **DTOs de entrada**, as respostas saem em um **DTO de saída** sem dados sensíveis (`id` e `senha`), e a conversão entre eles é feita pelo `ObjectMapperUtil` (ModelMapper). Os erros passaram a ser tratados em um único lugar, o `ApiExceptionHandler` (`@RestControllerAdvice`), que devolve sempre o mesmo formato de resposta (`ErrorResponse`) com o código HTTP adequado — **400**, **404** ou **500** — deixando o controller sem nenhum `try/catch`.
