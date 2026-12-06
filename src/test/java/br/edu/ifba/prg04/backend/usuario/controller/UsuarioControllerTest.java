@@ -101,15 +101,39 @@ class UsuarioControllerTest {
     }
 
     @Test
-    @DisplayName("POST /usuarios/save sem senha → 400 Bad Request (BusinessException)")
+    @DisplayName("POST /usuarios/save sem senha → 400 com o campo que falhou")
     void saveSemSenhaRetorna400() throws Exception {
+        // Aula 21: agora quem barra é o @Valid, e a resposta diz qual campo falhou e por quê
         String json = """
                 { "nome": "Sem Senha", "email": "semsenha@email.com" }
                 """;
         mockMvc.perform(post("/usuarios/save").contentType(MediaType.APPLICATION_JSON).content(json))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.mensagem").value("O campo 'senha' é obrigatório."));
+                .andExpect(jsonPath("$.title").value("Bad Request Exception, Campos Fields"))
+                .andExpect(jsonPath("$.fields").value("senha"))
+                .andExpect(jsonPath("$.errors.senha").value("A senha é obrigatória!"));
+    }
+
+    @Test
+    @DisplayName("POST /usuarios/save com vários campos inválidos → 400 listando todos")
+    void saveVariosCamposInvalidosRetorna400() throws Exception {
+        // Aula 21: e-mail sem @, senha curta e status que não existe
+        String json = """
+                { "nome": "Ana", "email": "email-errado", "senha": "123", "status": "Banido" }
+                """;
+        mockMvc.perform(post("/usuarios/save").contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields").value("email, senha, status"))
+                .andExpect(jsonPath("$.errors.email").value("E-mail inválido!"))
+                .andExpect(jsonPath("$.errors.senha").value("A senha precisa ter entre 6 e 50 caracteres!"))
+                .andExpect(jsonPath("$.errors.status").value("O status deve ser Ativo, Inativo ou Pendente!"))
+                .andExpect(jsonPath("$.developerMessage")
+                        .value("org.springframework.web.bind.MethodArgumentNotValidException"));
+
+        // E nada foi salvo: o service nem chegou a ser chamado
+        mockMvc.perform(get("/usuarios/findall"))
+                .andExpect(jsonPath("$", hasSize(5)));
     }
 
     @Test
@@ -164,8 +188,10 @@ class UsuarioControllerTest {
         String json = """
                 { "nome": "Sem Id", "email": "semid@email.com" }
                 """;
+        // Aula 21: o id obrigatório agora é o @NotNull do UsuarioPutRequestDto
         mockMvc.perform(put("/usuarios/update").contentType(MediaType.APPLICATION_JSON).content(json))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.id").value("O id é obrigatório para atualizar!"));
     }
 
     // --------------------------------------------------------- DELETE

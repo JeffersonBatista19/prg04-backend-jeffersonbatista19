@@ -7,6 +7,7 @@ import br.edu.ifba.prg04.backend.usuario.entity.Usuario;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -18,7 +19,7 @@ import java.util.List;
  *
  * Quando algo dá errado, o Service lança uma exceção:
  *   - ResourceNotFoundException → o usuário não existe   → vira HTTP 404
- *   - BusinessException          → dados inválidos       → vira HTTP 400
+ *   - BusinessException          → regra de negócio      → vira HTTP 400
  * Quem converte a exceção em resposta HTTP é o ApiExceptionHandler.
  *
  * @author Jefferson Batista
@@ -47,13 +48,15 @@ public class UsuarioService implements UsuarioIService {
                         "Usuário com id=" + id + " não encontrado."));
     }
 
+    // Aula 21: coloquei @Transactional nos métodos que ESCREVEM no banco (save, update, delete).
+    // Se der qualquer erro (RuntimeException) no meio do método, o Spring desfaz tudo (rollback).
+
     /** Cadastra um novo usuário. */
     @Override
+    @Transactional
     public Usuario save(Usuario usuario) {
-        if (usuario.getId() != null) {
-            throw new BusinessException("Usuário novo não pode ter id. Para alterar use PUT /usuarios/update.");
-        }
-        validarCamposObrigatorios(usuario, true);
+        // Aula 21: tirei os ifs de campo obrigatório daqui, agora quem valida é o @Valid no DTO.
+        // Ficou só a regra que precisa consultar o banco (e-mail repetido).
         validarEmailUnico(usuario.getEmail(), null);
 
         if (isBlank(usuario.getStatus())) {
@@ -69,17 +72,12 @@ public class UsuarioService implements UsuarioIService {
      * Assim como no slide do professor, o id vem DENTRO do JSON (corpo da requisição).
      */
     @Override
+    @Transactional
     public Usuario update(Usuario usuario) {
-        // Aula 19: como o id agora vem no JSON, primeiro confiro se ele foi enviado (400),
-        // depois se o usuário existe (404) e se o e-mail não é de outra pessoa (400).
-        if (usuario.getId() == null) {
-            throw new BusinessException("Informe o id do usuário que será atualizado.");
-        }
-
+        // Aula 21: o "id obrigatório" agora é validado no UsuarioPutRequestDto (@NotNull).
         // Garante que o usuário existe (senão → 404)
         Usuario existente = findById(usuario.getId());
 
-        validarCamposObrigatorios(usuario, false);
         validarEmailUnico(usuario.getEmail(), existente.getId());
 
         existente.setNome(usuario.getNome());
@@ -98,6 +96,7 @@ public class UsuarioService implements UsuarioIService {
 
     /** Remove um usuário pelo id; se não existir, lança 404. */
     @Override
+    @Transactional
     public void delete(Long id) {
         Usuario usuario = findById(id);
         log.info("Removendo usuário id={}", id);
@@ -105,21 +104,8 @@ public class UsuarioService implements UsuarioIService {
     }
 
     // ---------------------------------------------------------------
-    // Métodos auxiliares de validação
+    // Métodos auxiliares
     // ---------------------------------------------------------------
-    // Aula 19: separei as validações aqui para usar tanto no save quanto no update.
-
-    private void validarCamposObrigatorios(Usuario usuario, boolean senhaObrigatoria) {
-        if (isBlank(usuario.getNome())) {
-            throw new BusinessException("O campo 'nome' é obrigatório.");
-        }
-        if (isBlank(usuario.getEmail())) {
-            throw new BusinessException("O campo 'email' é obrigatório.");
-        }
-        if (senhaObrigatoria && isBlank(usuario.getSenha())) {
-            throw new BusinessException("O campo 'senha' é obrigatório.");
-        }
-    }
 
     /** O e-mail não pode pertencer a OUTRO usuário (idAtual = quem está sendo editado). */
     private void validarEmailUnico(String email, Long idAtual) {

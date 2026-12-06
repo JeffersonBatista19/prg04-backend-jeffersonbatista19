@@ -6,6 +6,7 @@ import br.edu.ifba.prg04.backend.usuario.dto.UsuarioPostRequestDto;
 import br.edu.ifba.prg04.backend.usuario.dto.UsuarioPutRequestDto;
 import br.edu.ifba.prg04.backend.usuario.entity.Usuario;
 import br.edu.ifba.prg04.backend.usuario.service.UsuarioIService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -105,7 +106,8 @@ public class UsuarioController {
     @PostMapping(path = "/save",
             consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<?> save(@RequestBody UsuarioPostRequestDto usuarioPostRequestDto) {
+    // Aula 21: @Valid faz o Spring validar o DTO antes de entrar no método (se falhar → 400).
+    public ResponseEntity<?> save(@RequestBody @Valid UsuarioPostRequestDto usuarioPostRequestDto) {
         // Aula 20: igual ao slide → DTO vira Usuario, o service salva,
         // e o Usuario salvo vira UsuarioGetResponseDto (assim id e senha não voltam na resposta).
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -129,7 +131,8 @@ public class UsuarioController {
     @PutMapping(path = "/update",
             consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Void> update(@RequestBody UsuarioPutRequestDto usuarioPutRequestDto) {
+    // Aula 21: @Valid aqui também, para validar o UsuarioPutRequestDto.
+    public ResponseEntity<Void> update(@RequestBody @Valid UsuarioPutRequestDto usuarioPutRequestDto) {
         // Aula 20: recebe o UsuarioPutRequestDto e converte para Usuario antes de mandar ao service.
         usuarioService.update(objectMapperUtil.map(usuarioPutRequestDto, Usuario.class));
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);

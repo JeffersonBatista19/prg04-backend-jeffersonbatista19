@@ -6,6 +6,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -14,6 +16,12 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * @author Jefferson Batista
@@ -124,6 +132,58 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 "JSON inválido no corpo da requisição.",
                 HttpStatus.BAD_REQUEST,
                 request);
+    }
+
+    /**
+     * Erro de validação dos campos (@Valid nos DTOs) → 400 BAD REQUEST.
+     *
+     * Quando alguma constraint (@NotBlank, @Email, @Size...) falha, o Spring lança
+     * MethodArgumentNotValidException. Sem isso, a resposta vinha enorme e confusa.
+     */
+    // Aula 21: sobrescrevi o método do Spring que trata a MethodArgumentNotValidException.
+    // Como a classe já estende ResponseEntityExceptionHandler, uso @Override em vez de
+    // @ExceptionHandler (se colocasse os dois, o Spring acusa conflito ao subir).
+    // Pego os erros de cada campo e devolvo no ValidationExceptionDetails, igual ao slide.
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(
+            final MethodArgumentNotValidException methodArgumentNotValidException,
+            final HttpHeaders headers,
+            final HttpStatusCode status,
+            final WebRequest request) {
+
+        // Ordeno pelo nome do campo para a resposta sair sempre na mesma ordem
+        List<FieldError> fieldErrors = methodArgumentNotValidException.getBindingResult()
+                .getFieldErrors().stream()
+                .sorted(Comparator.comparing(FieldError::getField))
+                .toList();
+
+        String fields = fieldErrors.stream()
+                .map(FieldError::getField)
+                .distinct()
+                .collect(Collectors.joining(", "));
+
+        String fieldsMessage = fieldErrors.stream()
+                .map(FieldError::getDefaultMessage)
+                .collect(Collectors.joining(", "));
+
+        // "campo": "mensagem" → se um campo tiver mais de um erro, junta com "; "
+        Map<String, String> errors = new LinkedHashMap<>();
+        fieldErrors.forEach(fieldError -> errors.merge(
+                fieldError.getField(),
+                fieldError.getDefaultMessage(),
+                (msg1, msg2) -> msg1 + "; " + msg2));
+
+        return new ResponseEntity<>(
+                ValidationExceptionDetails.builder()
+                        .timestamp(LocalDateTime.now())
+                        .status(HttpStatus.BAD_REQUEST.value())
+                        .title("Bad Request Exception, Campos Fields")
+                        .details("Cheque o(s) campo(s) com erro(s)")
+                        .developerMessage(methodArgumentNotValidException.getClass().getName())
+                        .fields(fields)
+                        .fieldsMessage(fieldsMessage)
+                        .errors(errors)
+                        .build(), HttpStatus.BAD_REQUEST);
     }
 
     /**

@@ -1,5 +1,5 @@
 # PRG04 — Programação Web IV
-## Atividade Prática — Aula 20: DTO, Object Mapper e Exceções
+## Atividade Prática — Aula 21: Transações, Validações e Handler de Exceções de Campos
 
 **Instituição:** Instituto Federal de Educação, Ciência e Tecnologia da Bahia — IFBA Campus Irecê  
 **Disciplina:** Programação Web IV (PRG04)  
@@ -11,7 +11,17 @@
 
 ## 1. Descrição da Atividade
 
-**Desafio — Padrão DTO, Object Mapper e Tratamento de Exceções.**
+### Aula 21 — Transações, Validações de Campos e Handler de Exceções
+
+Incorporar o controle de transações com `@Transactional`, implementar validações de campos nos DTOs com Bean Validation e estender o handler global de exceções para tratar erros de validação de forma padronizada e informativa.
+
+| Entrega | O que foi feito |
+|---|---|
+| 1 — `@Transactional` | Aplicado em `save`, `update` e `delete` do `UsuarioService` (métodos que escrevem no banco). Teste `UsuarioServiceTransactionTest` prova o rollback |
+| 2 — Validações nos DTOs | Dependência `spring-boot-starter-validation`; constraints (`@NotBlank`, `@NotNull`, `@Email`, `@Size`, `@Pattern`) em `UsuarioPostRequestDto` e `UsuarioPutRequestDto`; `@Valid` no controller. Os `if`s de campo obrigatório saíram do service |
+| 3 — Handler de validação | `ApiExceptionHandler` sobrescreve `handleMethodArgumentNotValid` e devolve um `ValidationExceptionDetails` dizendo qual campo falhou e por quê |
+
+### Aula 20 — Padrão DTO, Object Mapper e Tratamento de Exceções
 Refatorar o projeto para adotar o padrão DTO (Data Transfer Object) na comunicação entre as camadas da API, utilizar o ObjectMapper para conversão entre objetos e implementar um tratamento de exceções centralizado e padronizado com Spring.
 
 | Entrega | O que foi feito |
@@ -35,6 +45,7 @@ Refatorar o projeto para adotar o padrão DTO (Data Transfer Object) na comunica
 | Lombok | — | Redução de código boilerplate |
 | Jackson | — | Conversão JSON ⇄ objeto Java (padrão do Spring) |
 | ModelMapper | 3.0.0 | Conversão Entidade ⇄ DTO (Object-to-Object Mapper) |
+| Spring Validation | — | Validação dos campos dos DTOs (Bean Validation / `jakarta.validation`) |
 | JUnit 5 + MockMvc | — | Testes automatizados dos endpoints |
 | Postman | — | Teste manual dos endpoints |
 
@@ -54,7 +65,8 @@ src/main/java/br/edu/ifba/prg04/backend/
 │   │   ├── ApiExceptionHandler.java          ← Tratamento global (@RestControllerAdvice)   [Aula 20]
 │   │   ├── BusinessException.java            ← Erro de regra de negócio → 400              [Aula 20]
 │   │   ├── ErrorResponse.java                ← Formato padrão das respostas de erro        [Aula 20]
-│   │   └── ResourceNotFoundException.java    ← Registro não encontrado  → 404
+│   │   ├── ResourceNotFoundException.java    ← Registro não encontrado  → 404
+│   │   └── ValidationExceptionDetails.java   ← Resposta dos erros de validação de campos   [Aula 21]
 │   └── mapper/
 │       └── ObjectMapperUtil.java             ← Conversão Entidade ⇄ DTO (ModelMapper)      [Aula 20]
 └── usuario/
@@ -172,9 +184,40 @@ Resposta: **204 No Content**. Com id inexistente: **404 Not Found**.
 }
 ```
 
+### Erros de validação de campos (Aula 21)
+
+Quando algum campo do DTO não passa na validação (`@Valid`), a resposta é **400** e diz exatamente qual campo falhou e por quê:
+
+```json
+{
+  "title": "Bad Request Exception, Campos Fields",
+  "status": 400,
+  "details": "Cheque o(s) campo(s) com erro(s)",
+  "developerMessage": "org.springframework.web.bind.MethodArgumentNotValidException",
+  "timestamp": "2026-12-05T20:00:00",
+  "fields": "email, senha",
+  "fieldsMessage": "E-mail inválido!, A senha é obrigatória!",
+  "errors": {
+    "email": "E-mail inválido!",
+    "senha": "A senha é obrigatória!"
+  }
+}
+```
+
+| Campo | POST (`UsuarioPostRequestDto`) | PUT (`UsuarioPutRequestDto`) |
+|---|---|---|
+| `id` | — | obrigatório (`@NotNull`) |
+| `nome` | obrigatório, 3 a 100 caracteres | obrigatório, 3 a 100 caracteres |
+| `email` | obrigatório, formato de e-mail | obrigatório, formato de e-mail |
+| `senha` | obrigatória, 6 a 50 caracteres | opcional; se vier, 6 a 50 caracteres |
+| `status` | opcional; `Ativo`, `Inativo` ou `Pendente` | opcional; `Ativo`, `Inativo` ou `Pendente` |
+
+### Demais erros
+
 | Situação | Exceção | Status |
 |---|---|---|
-| Campo obrigatório vazio, e-mail repetido, PUT sem id | `BusinessException` | 400 Bad Request |
+| Campo inválido no DTO | `MethodArgumentNotValidException` | 400 Bad Request (formato acima) |
+| E-mail já cadastrado | `BusinessException` | 400 Bad Request |
 | JSON mal formado no corpo | `HttpMessageNotReadableException` (do Spring) | 400 Bad Request |
 | Usuário não encontrado | `ResourceNotFoundException` | 404 Not Found |
 | Qualquer erro inesperado | `Exception` | 500 Internal Server Error |
@@ -185,7 +228,9 @@ Resposta: **204 No Content**. Com id inexistente: **404 Not Found**.
 
 ## 6. Validação Automatizada
 
-A classe `src/test/java/.../usuario/controller/UsuarioControllerTest.java` faz 12 requisições contra a API e confere os códigos de resposta e o formato dos JSONs:
+São 14 testes no total:
+- `UsuarioControllerTest` (13 testes): faz requisições contra a API e confere os códigos de resposta e o formato dos JSONs.
+- `UsuarioServiceTransactionTest` (1 teste): simula um erro **depois** de gravar o usuário e confere que o `@Transactional` desfez a gravação (rollback).
 
 | Teste | Esperado |
 |---|---|
@@ -194,15 +239,17 @@ A classe `src/test/java/.../usuario/controller/UsuarioControllerTest.java` faz 1
 | GET findbyid/99 | 404 no formato `ErrorResponse` |
 | POST save | 201, resposta sem `id` e sem `senha` |
 | POST save (e-mail repetido) | 400 |
-| POST save (sem senha) | 400 com a mensagem da `BusinessException` |
+| POST save (sem senha) | 400 com `errors.senha` explicando o erro |
+| POST save (e-mail, senha e status inválidos) | 400 listando os 3 campos, e nada é salvo |
 | POST save (JSON quebrado) | 400 |
 | PUT update | 204 e os dados realmente mudam |
 | PUT update (id inexistente) | 404 |
-| PUT update (sem id) | 400 |
+| PUT update (sem id) | 400 com `errors.id` |
 | DELETE delete/3 | 204 e o usuário some |
 | DELETE delete/99 | 404 |
+| `@Transactional` no save | erro depois de gravar → usuário **não** fica no banco |
 
-Para rodar no IntelliJ: botão direito em `UsuarioControllerTest` → **Run**. Resultado: **12 testes, 0 falhas**.
+Para rodar no IntelliJ: botão direito na pasta `src/test/java` → **Run 'All Tests'**. Resultado: **14 testes, 0 falhas**.
 
 ---
 

@@ -59,6 +59,12 @@
             <version>3.0.0</version>
         </dependency>
 
+        <!-- Aula 21: Spring Validation (Bean Validation) — validação dos campos nos DTOs -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+
         <!-- Testes -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
