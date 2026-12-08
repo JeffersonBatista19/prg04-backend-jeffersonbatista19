@@ -50,11 +50,41 @@ class UsuarioControllerTest {
         mockMvc.perform(get("/usuarios/findall"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$", hasSize(5)))
-                .andExpect(jsonPath("$[0].nome").value("Ana Souza"))
+                .andExpect(jsonPath("$.content", hasSize(5)))
+                .andExpect(jsonPath("$.content[0].nome").value("Ana Souza"))
                 // Aula 20: o UsuarioGetResponseDto não tem id nem senha
-                .andExpect(jsonPath("$[0].id").doesNotExist())
-                .andExpect(jsonPath("$[0].senha").doesNotExist());
+                .andExpect(jsonPath("$.content[0].id").doesNotExist())
+                .andExpect(jsonPath("$.content[0].senha").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("GET /usuarios/findall?page=1&size=2 → 200 com a segunda página")
+    void findAllPaginadoRetorna200() throws Exception {
+        // Aula 22: 5 usuários de 2 em 2 = 3 páginas; a segunda tem Carla e Diego
+        mockMvc.perform(get("/usuarios/findall?page=1&size=2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.content[0].nome").value("Carla Dias"))
+                .andExpect(jsonPath("$.content[1].nome").value("Diego Alves"))
+                .andExpect(jsonPath("$.number").value(1))
+                .andExpect(jsonPath("$.totalElements").value(5))
+                .andExpect(jsonPath("$.totalPages").value(3));
+    }
+
+    @Test
+    @DisplayName("GET /usuarios/findall?sort=nome,desc → 200 ordenado")
+    void findAllOrdenadoRetorna200() throws Exception {
+        mockMvc.perform(get("/usuarios/findall?sort=nome,desc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].nome").value("Elaine Rocha"));
+    }
+
+    @Test
+    @DisplayName("GET /usuarios/findall?sort=abc → 400 Bad Request")
+    void findAllOrdenacaoInvalidaRetorna400() throws Exception {
+        mockMvc.perform(get("/usuarios/findall?sort=abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value("Não é possível ordenar pelo campo 'abc'."));
     }
 
     @Test
@@ -97,7 +127,7 @@ class UsuarioControllerTest {
                 .andExpect(jsonPath("$.senha").doesNotExist());
 
         mockMvc.perform(get("/usuarios/findall"))
-                .andExpect(jsonPath("$", hasSize(6)));
+                .andExpect(jsonPath("$.content", hasSize(6)));
     }
 
     @Test
@@ -133,7 +163,7 @@ class UsuarioControllerTest {
 
         // E nada foi salvo: o service nem chegou a ser chamado
         mockMvc.perform(get("/usuarios/findall"))
-                .andExpect(jsonPath("$", hasSize(5)));
+                .andExpect(jsonPath("$.content", hasSize(5)));
     }
 
     @Test
@@ -205,7 +235,7 @@ class UsuarioControllerTest {
         mockMvc.perform(get("/usuarios/findbyid/3"))
                 .andExpect(status().isNotFound());
         mockMvc.perform(get("/usuarios/findall"))
-                .andExpect(jsonPath("$", hasSize(4)));
+                .andExpect(jsonPath("$.content", hasSize(4)));
     }
 
     @Test

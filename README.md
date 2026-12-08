@@ -1,5 +1,5 @@
 # PRG04 — Programação Web IV
-## Atividade Prática — Aula 21: Transações, Validações e Handler de Exceções de Campos
+## Atividade Prática — Aula 22: Paginação e Consumo de APIs com WebClient
 
 **Instituição:** Instituto Federal de Educação, Ciência e Tecnologia da Bahia — IFBA Campus Irecê  
 **Disciplina:** Programação Web IV (PRG04)  
@@ -10,6 +10,13 @@
 ---
 
 ## 1. Descrição da Atividade
+
+### Aula 22 — Paginação no findAll e Consumo de APIs com WebClient
+
+| Entrega | O que foi feito |
+|---|---|
+| 1 — Paginação | `findAll` recebe um `Pageable` e retorna `Page<UsuarioGetResponseDto>` (controller, service e interface) |
+| 2 — WebClient | Dependência `spring-boot-starter-webflux` e classe `client/SpringClient`, que consome a própria API (GET paginado e POST) |
 
 ### Aula 21 — Transações, Validações de Campos e Handler de Exceções
 
@@ -46,6 +53,7 @@ Refatorar o projeto para adotar o padrão DTO (Data Transfer Object) na comunica
 | Jackson | — | Conversão JSON ⇄ objeto Java (padrão do Spring) |
 | ModelMapper | 3.0.0 | Conversão Entidade ⇄ DTO (Object-to-Object Mapper) |
 | Spring Validation | — | Validação dos campos dos DTOs (Bean Validation / `jakarta.validation`) |
+| WebClient (WebFlux) | — | Cliente HTTP para consumir APIs |
 | JUnit 5 + MockMvc | — | Testes automatizados dos endpoints |
 | Postman | — | Teste manual dos endpoints |
 
@@ -56,6 +64,8 @@ Refatorar o projeto para adotar o padrão DTO (Data Transfer Object) na comunica
 ```
 src/main/java/br/edu/ifba/prg04/backend/
 ├── Prg04BackendApplication.java              ← Ponto de entrada da aplicação
+├── client/
+│   └── SpringClient.java                     ← Consome a API com WebClient                 [Aula 22]
 ├── infrastructure/
 │   ├── config/
 │   │   └── CorsConfig.java                   ← Libera o acesso do frontend (CORS)
@@ -104,7 +114,7 @@ Se o Service lançar uma exceção ──► ApiExceptionHandler ──► Error
 
 | Método HTTP | Endpoint | Recebe | Devolve | Status de Retorno |
 |---|---|---|---|---|
-| GET | `/usuarios/findall` | — | lista de `UsuarioGetResponseDto` | 200 OK |
+| GET | `/usuarios/findall` | `page`, `size`, `sort` (opcionais) | página de `UsuarioGetResponseDto` | 200 OK / 400 |
 | GET | `/usuarios/findbyid/{id}` | — | `UsuarioGetResponseDto` | 200 OK / 404 Not Found |
 | POST | `/usuarios/save` | `UsuarioPostRequestDto` | `UsuarioGetResponseDto` | 201 Created / 400 Bad Request |
 | PUT | `/usuarios/update` | `UsuarioPutRequestDto` (com `id`) | sem corpo | 204 No Content / 400 / 404 |
@@ -117,17 +127,29 @@ Se o Service lançar uma exceção ──► ApiExceptionHandler ──► Error
 A coleção pronta está em [`postman/PRG04-Usuarios.postman_collection.json`](postman/PRG04-Usuarios.postman_collection.json)
 (Postman → **Import** → selecionar o arquivo). Cada requisição já confere o status esperado na aba *Test Results*.
 
-### GET — listar todos
+### GET — listar com paginação (Aula 22)
 ```
-GET http://localhost:8080/usuarios/findall
+GET http://localhost:8080/usuarios/findall?page=0&size=3&sort=nome,asc
 ```
-Resposta **200 OK** (note que não aparecem `id` nem `senha`):
+- `page`: número da página, começando em 0
+- `size`: registros por página (padrão 20)
+- `sort`: campo e direção (padrão `id`); campo inexistente devolve **400**
+
+Resposta **200 OK** (resumida): os usuários vêm em `content`, junto com os dados da página.
 ```json
-[
-  { "nome": "Ana Souza", "email": "ana.souza@email.com", "status": "Ativo" },
-  { "nome": "Bruno Lima", "email": "bruno.lima@email.com", "status": "Ativo" }
-]
+{
+  "content": [
+    { "nome": "Ana Souza", "email": "ana.souza@email.com", "status": "Ativo" }
+  ],
+  "totalElements": 5,
+  "totalPages": 2,
+  "number": 0,
+  "size": 3
+}
 ```
+
+### Consumindo a API com o WebClient (Aula 22)
+Com a aplicação rodando, execute o `main` de `client/SpringClient`. Ele faz um GET paginado e um POST, e mostra as respostas no console. Na segunda execução o POST devolve 400, porque o e-mail já foi cadastrado.
 
 ### GET — buscar por ID
 ```
@@ -228,13 +250,17 @@ Quando algum campo do DTO não passa na validação (`@Valid`), a resposta é **
 
 ## 6. Validação Automatizada
 
-São 14 testes no total:
-- `UsuarioControllerTest` (13 testes): faz requisições contra a API e confere os códigos de resposta e o formato dos JSONs.
-- `UsuarioServiceTransactionTest` (1 teste): simula um erro **depois** de gravar o usuário e confere que o `@Transactional` desfez a gravação (rollback).
+São 18 testes no total:
+- `UsuarioControllerTest` (16 testes): faz requisições contra a API e confere os códigos de resposta e o formato dos JSONs.
+- `UsuarioServiceTransactionTest` (1 teste): confere o rollback do `@Transactional`.
+- `SpringClientTest` (1 teste): sobe a API e consome o GET e o POST com o WebClient.
 
 | Teste | Esperado |
 |---|---|
 | GET findall | 200 + 5 usuários, sem `id` e sem `senha` |
+| GET findall?page=1&size=2 | segunda página, 3 páginas no total |
+| GET findall?sort=nome,desc | 200 ordenado |
+| GET findall?sort=abc | 400 |
 | GET findbyid/1 | 200, sem `id` e sem `senha` |
 | GET findbyid/99 | 404 no formato `ErrorResponse` |
 | POST save | 201, resposta sem `id` e sem `senha` |
@@ -249,7 +275,7 @@ São 14 testes no total:
 | DELETE delete/99 | 404 |
 | `@Transactional` no save | erro depois de gravar → usuário **não** fica no banco |
 
-Para rodar no IntelliJ: botão direito na pasta `src/test/java` → **Run 'All Tests'**. Resultado: **14 testes, 0 falhas**.
+Para rodar no IntelliJ: botão direito na pasta `src/test/java` → **Run 'All Tests'**. Resultado: **18 testes, 0 falhas**.
 
 ---
 
@@ -262,7 +288,7 @@ Para rodar no IntelliJ: botão direito na pasta `src/test/java` → **Run 'All T
 ### Passos
 1. Clonar ou extrair o projeto
 2. Abrir o IntelliJ IDEA → **File > Open** → selecionar a pasta do projeto
-3. Aguardar o Maven baixar as dependências (se o ModelMapper aparecer em vermelho: aba **Maven → Reload**)
+3. Aguardar o Maven baixar as dependências (se algo aparecer em vermelho: aba **Maven → Reload**)
 4. Executar a classe `Prg04BackendApplication`
 5. A API estará disponível em: `http://localhost:8080`
 

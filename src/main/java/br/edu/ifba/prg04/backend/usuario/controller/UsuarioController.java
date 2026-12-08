@@ -8,6 +8,8 @@ import br.edu.ifba.prg04.backend.usuario.entity.Usuario;
 import br.edu.ifba.prg04.backend.usuario.service.UsuarioIService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -25,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * Mapeamento completo dos métodos HTTP para o recurso "usuarios":
  *
- *   GET    /usuarios/findall          → lista todos             → 200 OK
+ *   GET    /usuarios/findall          → lista paginada          → 200 OK | 400
  *   GET    /usuarios/findbyid/{id}    → busca por id            → 200 OK  | 404 Not Found
  *   POST   /usuarios/save             → cadastra                → 201 Created | 400 Bad Request
  *   PUT    /usuarios/update           → atualiza (id no corpo)  → 204 No Content | 400 | 404
@@ -65,16 +67,18 @@ public class UsuarioController {
     /**
      * @author Jefferson Batista
      * @apiNote Endpoint criado desde a versão V1.0.1
-     * Lista todos os usuários cadastrados na base de dados.
-     * @return 200 OK + lista de UsuarioGetResponseDto.
+     * Lista os usuários cadastrados, de forma paginada.
+     * Ex.: /usuarios/findall?page=0&size=3&sort=nome,asc
+     * @return 200 OK + página de UsuarioGetResponseDto.
      */
     @GetMapping(path = "/findall", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<?> findAll() {
-        // Aula 20: mapAll converte a List<Usuario> em List<UsuarioGetResponseDto>
+    // Aula 22: recebo o Pageable por parâmetro (page, size e sort vêm da URL).
+    // Se não vier ordenação, ordeno pelo id para as páginas saírem sempre iguais.
+    public ResponseEntity<?> findAll(@PageableDefault(sort = "id") Pageable pageable) {
+        // Aula 22: o map do Page usa uma lambda para transformar cada Usuario em DTO.
         return ResponseEntity.status(HttpStatus.OK)
-                .body(objectMapperUtil.mapAll(
-                        this.usuarioService.findAll(),
-                        UsuarioGetResponseDto.class));
+                .body(this.usuarioService.findAll(pageable)
+                        .map(usuario -> objectMapperUtil.map(usuario, UsuarioGetResponseDto.class)));
     }
 
     /**

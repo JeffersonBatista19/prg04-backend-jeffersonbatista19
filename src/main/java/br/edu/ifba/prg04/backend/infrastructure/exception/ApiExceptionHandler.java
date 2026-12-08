@@ -1,6 +1,7 @@
 package br.edu.ifba.prg04.backend.infrastructure.exception;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -91,6 +92,21 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 resourceNotFoundException,
                 mensagemErro,
                 HttpStatus.NOT_FOUND,
+                request);
+    }
+
+    // Aula 22: se pedirem para ordenar por um campo que não existe (?sort=abc),
+    // devolvo 400 em vez de cair no erro 500.
+    @ExceptionHandler(PropertyReferenceException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ResponseEntity<Object> handlePropertyReferenceException(
+            final PropertyReferenceException exception,
+            final WebRequest request) {
+
+        return construirMensagemDeErro(
+                exception,
+                "Não é possível ordenar pelo campo '" + exception.getPropertyName() + "'.",
+                HttpStatus.BAD_REQUEST,
                 request);
     }
 

@@ -6,10 +6,10 @@ import br.edu.ifba.prg04.backend.usuario.dao.UsuarioIDao;
 import br.edu.ifba.prg04.backend.usuario.entity.Usuario;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
 
 /**
  * SERVICE — UsuarioService
@@ -32,11 +32,12 @@ public class UsuarioService implements UsuarioIService {
     // Aula 19: o antigo UsuarioRepository virou UsuarioIDao (nome usado pelo professor).
     private final UsuarioIDao usuarioDao;
 
-    /** Lista todos os usuários. */
+    /** Lista os usuários, uma página por vez. */
     @Override
-    public List<Usuario> findAll() {
-        log.info("Buscando todos os usuários");
-        return usuarioDao.findAll();
+    public Page<Usuario> findAll(Pageable pageable) {
+        // Aula 22: o JpaRepository já tem o findAll(pageable), o banco traz só a página pedida.
+        log.info("Buscando usuários: página {} com até {} registros", pageable.getPageNumber(), pageable.getPageSize());
+        return usuarioDao.findAll(pageable);
     }
 
     /** Busca um usuário pelo id; se não existir, lança 404. */

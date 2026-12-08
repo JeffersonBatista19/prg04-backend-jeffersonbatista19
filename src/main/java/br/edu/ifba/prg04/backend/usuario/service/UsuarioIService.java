@@ -2,7 +2,8 @@ package br.edu.ifba.prg04.backend.usuario.service;
 
 import br.edu.ifba.prg04.backend.usuario.entity.Usuario;
 
-import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 /**
  * SERVICE (contrato) — UsuarioIService
@@ -17,7 +18,8 @@ public interface UsuarioIService {
 
     // Aula 19: criei essa interface para seguir a estrutura do projeto exemplo.
 
-    List<Usuario> findAll();
+    // Aula 22: findAll agora recebe um Pageable e devolve uma página (Page).
+    Page<Usuario> findAll(Pageable pageable);
 
     Usuario findById(Long id);
 
